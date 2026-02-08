@@ -1,0 +1,77 @@
+Sometimes, you are destined to experience some things in life, they won't be permanent, so longing for them won't make sense. Instead focus on other things to make your heart at peace.
+
+# Review Book Project
+
+--> Overview :
+A system where users can give reviews to a book.
+User logs in and can write reviews for the available books.
+We have two roles : admin and users.
+Admin can peroform CRUD on books and Users.
+Users can perform CRUD on reviews.
+
+--> Database Design
+User - Review : A user can give many reviews, one to many relationship
+Book - Review : A book can have many reviews, one to many relationship
+
+================================================================================
+
+--> Initial Setup :
+
+1. Create virtual environment : python -m venv venv
+   Activate virtual environment : venv\Scripts\activate (Windows)
+
+2. Install FastAPI : pip install fastapi["standard"]
+
+3. Install ORM and async database driver : pip install sqlmodel
+   pip install asyncpg
+
+4. Install migration tool and initialize it : pip install alembic
+   alembic init -t async migrations (This will create migrations folder)
+
+5. Create a database in postgres : create database book_review;
+   \c book_review
+
+6. Create .env file and logic to access .env file : src/config.py
+
+================================================================================
+
+--> CRUD on Books src/books
+
+1. Create table for books : src/db/models.py
+   table name : books
+   Book will have book_id, title, author, pages, created_at and updated_at.
+   book_id will be the primary key.
+
+2. Setup alembic and create our books table using alembic :
+   Modify migrations/env.py to include our models, import sqlmodel and provide Database URL.
+   Also modify, migrations/script.py.make to import sqlmodel
+   Then run :
+   alembic revision --autogenerate -m "create books table"
+   alembic upgrade head
+   In postgres, \dt will show the created table. To check the schema \d books
+
+3. Create engine (Engine is created once) and session (session is created per request) to interact with database : src/db/main.py
+   engine : create*async_engine takes url (DATABASE_URL) and echo (to print sql queries)
+   session : sessionamaker aceepts bind (engine), class* (AsyncSession) and expire_on_commit
+   get_session() : call this function to get session
+
+4. Create routes.py to handle request at particular endpoint : src/books/routes.py
+
+5. Create schemas to create, update book : src/books.schemas.py (for validation)
+
+6. CRUD logic : src/books/services.py
+   Create Book :
+   Validation --> Book title and author field should be unique together.
+   So we modify models.py (unique constraint for title and author, normalized title and author in lowercase) and run alembic migration.
+   Book Title and Author cannot be empty and Pages cannot be negative (refer src/books/schemas.py)
+
+   Get all books
+   Validation --> In response, we can create a schema for response model, insetad of showing all the normalized fields.
+
+7. In main.py, import FastAPI and include router.
+
+================================================================================
+
+--> Role Based Access : only admin can perform CRUD on Books
+
+--> CRUD on Reviews
