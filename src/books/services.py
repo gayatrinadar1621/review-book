@@ -33,6 +33,14 @@ class Services:
         allbooks = await session.execute(statement)
         print("allbooks ===>", allbooks)
         return allbooks.scalars().all()
+    
+    async def get_book_byid(self, session:AsyncSession, book_id:str):
+        book_id = int(book_id)
+        book = await session.get(BooksModel, book_id)
+        if not book:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book does not exist!")
+        print("book", book)
+        return book
 
 
         

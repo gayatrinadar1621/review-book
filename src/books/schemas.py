@@ -19,3 +19,7 @@ class CreateBookModel(BaseModel):
             raise ValueError("Pages must be greater than 0")
         return value
     
+class BookResponse(BaseModel):
+    title : str
+    author : str
+    pages : int

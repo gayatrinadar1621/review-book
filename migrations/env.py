@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 # ---------- added by me ----------
-from src.db.models import BooksModel
+from src.db.models import BooksModel, UsersModel, ReviewsModel
 from src.config import Config
 from sqlmodel import SQLModel
 # ---------- added by me ----------

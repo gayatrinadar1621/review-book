@@ -39,7 +39,7 @@ Book - Review : A book can have many reviews, one to many relationship
 
 1. Create table for books : src/db/models.py
    table name : books
-   Book will have book_id, title, author, pages, created_at and updated_at.
+   Book will have book_id, title, author, pages, created_at and updated_at. 
    book_id will be the primary key.
 
 2. Setup alembic and create our books table using alembic :
@@ -58,20 +58,146 @@ Book - Review : A book can have many reviews, one to many relationship
 4. Create routes.py to handle request at particular endpoint : src/books/routes.py
 
 5. Create schemas to create, update book : src/books.schemas.py (for validation)
-
-6. CRUD logic : src/books/services.py
-   Create Book :
    Validation --> Book title and author field should be unique together.
    So we modify models.py (unique constraint for title and author, normalized title and author in lowercase) and run alembic migration.
    Book Title and Author cannot be empty and Pages cannot be negative (refer src/books/schemas.py)
 
-   Get all books
-   Validation --> In response, we can create a schema for response model, insetad of showing all the normalized fields.
+6. CRUD logic : src/books/services.py
 
 7. In main.py, import FastAPI and include router.
 
 ================================================================================
 
---> Role Based Access : only admin can perform CRUD on Books
+--> Add authentication (login and signup of users)
 
---> CRUD on Reviews
+1. Create a model for users : src/db/models.py : 
+   table name : users
+   users will have : user_id, email, hashed_password, role (can be admin/user)
+
+2. Import created model in env.py and run alembic migrations
+
+3. Create schema to create and for login (email, password). We won't take role from users. 
+   Validations : 
+   For email - all the validation for email will be handled by EmailStr from pydantic
+   For password - should not be empty and must contain atleast one uppercase, lowercase and digit
+
+4. Create  mechanism for password hash and jwt token : src/users/utils.py
+   pip install pyjwt
+   pip install passlib[bcrypt] bcrypt==3.2.2
+
+   Password hashing :
+   CryptContext uses schemes, algo to hash the password (bcrypt) and deprecated (auto)
+   2 functions : hash_password(password) - It hashes password using hash
+                 verify_password(password, hash) - It verifies whether provided password matches with the hash using verify
+
+   JWT Token : 
+   2 functions : 
+   create_jwt_token(user_data, expiry) - For encoding, we require payload, key and algorithm. Key and algorithm are stored in .env
+                                         Payload is a dict containing user_data, iat (issuedat), exp (the expiry) and jti (jwt id). 
+                                         exp would be a timdelta object. 
+   verify_jwt_token(token) - For decoding, we token, key and algorithm. Use try except to catch errors while decoding. 
+
+5. Create routes.py to handle request at endpoints - /user/signup and /user/login
+
+6. CRUD logic 
+   Signup :
+   Before adding, check whether email already exists, if yes then raise Exception else proceed to sav in database
+
+   Login:
+   Check if email already exists, if not then raise Exception, else proceed to verify password. 
+   On proper password verification, create a jwt token. 
+
+================================================================================
+
+--> Protecting routes and adding role based access such that only admin can perform CRUD on books : src/users/dependencies.py
+
+1. Create function - get_current_user() 
+   This function will fetch token from the headers using HTTPBearer class.
+   We verify the token by calling verify_jwt_token and we get the current user.
+
+2. Create function - required_role() 
+   This will contain logic for role based access. It will return a function which will be callable via fastAPI.
+   The returned function logic : It will fetch current user and compare the roles. 
+                                 If role match is not found, we raise exception.
+   
+   Both the above functions will be called via Dependency Injection.
+
+3. Protect the route :
+   Just while defining route use get_current_user as DI if authentication or use required_role for role based access (this will handle authentication as well, as get_current_user is called) 
+
+================================================================================
+
+--> CRUD on Reviews src/reviews
+
+Now reviews cannot exist alone, reviews can be given on book. Reviews cannot exist alone. Hence, there must be a relationship between reviews and book. A book can have many reviews. SO we will have one to many relationship. To establish a relationship, we need a foreign key. Foreign key is present on the child table, which is dependent on parent table. Here reviews will have FK as it is dependent on books table. FK in reviews table would be the PK of the books table. Also, we will have FK for users table as well to know which user has written the review, so reviews table is dependent on users table as well.
+
+Also, reviews is the bridge between users and books :  User  ←→  Review  ←→  Book
+There would be many to many relationship between users and book as :
+One user can review many books
+One book can have many users reviewing it
+
+Many to Many will have bridge in between, in this case it is reviews.
+Also note, there would not be FK of user_id on books table and books are not associated with any user. 
+
+Also FK will establish relation between tables at database level. Now we want to handle communication between the tables at python / ORM level. For that we use Relationship() while defining models. 
+Eg : on reviews table : 
+   book: "BooksModel" = Relationship(back_populates="reviews")
+   This simply means, “When I access review.book, automatically fetch the related book object.”
+   So we need not write any join queries to fetch book data, this will handle it. 
+
+   We need to have a similar thing on books table as well, to create a two way communication. 
+   reviews: List["Review"] = Relationship(
+        back_populates="book", sa_relationship_kwargs={"lazy": "selectin"}
+   )
+   Here we have defined lazy, it means : 
+   When you access:
+   book.reviews, The ORM must decide: “When should I fetch the related reviews from the database?”. This is called loading strategy.
+   On one side, we usually define this. So here, books has one relation as 1 book can have many reviews, hence we define this at books table.  
+
+   Default is lazy="select". 
+
+   1 + N queries are executed:
+   1 query → fetch all books
+   N queries → fetch reviews for each book
+   This causes the N+1 problem, which is inefficient.
+   So we use selectin loading.
+      EG:
+      SELECT * FROM books;
+      SELECT * FROM reviews WHERE book_id=1;
+      SELECT * FROM reviews WHERE book_id=2;
+      ...
+      SELECT * FROM reviews WHERE book_id=10;
+
+   In selectin loading,
+   only 2 queries are executed:
+   1 query → fetch all books
+   1 query → fetch all reviews using WHERE book_id IN (...)   
+      EG:
+      SELECT * FROM books;
+      SELECT * FROM reviews WHERE book_id IN (1,2,3,...,10);
+   
+
+1. Create a model for reviews : src/db/models.py : 
+   table name : reviews
+   users will have : review_id, comment, ratings, Then user_id and book_id. 
+   We define Relationship as well for users, books and reviews. 
+
+2. Import created model in env.py and run alembic migrations
+
+3. Create schema for validation
+   Validations : 
+   ratings should be greater than 1 and less than 5
+
+4. Create routes.py to handle request at endpoints - /review/create and /review/delete
+
+5. CRUD Logic
+
+================================================================================
+
+--> Serialize Output : 
+    Suppose we want to fetch the user details, such that we want to find what all reviews the user has given, and those reviews belong to which book. According to our model design, user can fetch review details, and from review, we can fetch book details. 
+    SO we create Response models for user, review and book. UserDetails --> ReviewResponse --> BookResponse
+    Create a route for fetching user details in users/routes.py whose response model would be UserDetails. 
+
+================================================================================
+
